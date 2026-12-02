@@ -29,9 +29,11 @@
   button:disabled { opacity: .45; cursor: default; }
   .filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 12px; margin-top: 14px; }
   .filtro { display: flex; flex-direction: column; gap: 4px; }
-  .filtro > span { font-size: .74rem; font-weight: 650; color: var(--suave); text-transform: uppercase;
+  .filtro .nombre { font-size: .74rem; font-weight: 650; color: var(--suave); text-transform: uppercase;
                    letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .filtro.activo > span { color: var(--acento); }
+  .filtro.activo .nombre { color: var(--acento); }
+  .filtro-cab { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
+  .filtro-cab select { padding: 1px 4px; font-size: .74rem; border-radius: 5px; flex-shrink: 0; }
   .filtro.activo input, .filtro.activo select { border-color: var(--acento); background: var(--acento-suave); }
   .rango { display: flex; gap: 6px; } .rango input { width: 50%; }
   details { margin-top: 12px; }
@@ -132,9 +134,10 @@
 const CONFIG = {
   archivo: "datos.csv",
   // Filtros que se muestran arriba. El resto queda en "Más filtros".
-  filtrosPrincipales: ["UNIDAD DE NEGOCIO", "DEPARTAMENTO", "MUNICIPIO", "CLASIFICACIÓN ACTIVO",
-    "SUBTIPO ACTIVO", "DIRECCIÓN TERRITORIAL", "ESTADO LEGAL", "ESTADO INVENTARIO",
-    "ESTADO DE OCUPACION", "ESTADO COMERCIAL", "ESTRATO", "AVALÚO CATASTRAL"],
+  filtrosPrincipales: ["FOLIO DE MATRÍCULA", "NÚMERO MATRIX", "SUBTIPO ACTIVO", "CLASIFICACIÓN ACTIVO",
+    "DEPARTAMENTO", "MUNICIPIO", "ACTIVO SOCIAL", "PROPIEDAD HORIZONTAL", "AREA CONSTRUIDA",
+    "AREA TERRENO", "ESTADO LEGAL", "ESTADO INVENTARIO", "ESTADO DE OCUPACION",
+    "ESTADO COMERCIAL", "VIABLE SI/NO(COMERCIAL)"],
   // Columnas que se ven en la tabla al abrir la página (en la ficha se ven todas).
   columnasVisibles: ["IDACTIVO", "FOLIO DE MATRÍCULA", "UNIDAD DE NEGOCIO", "CLASIFICACIÓN ACTIVO",
     "DEPARTAMENTO", "MUNICIPIO", "DIRECCIÓN", "AREA CONSTRUIDA", "AREA TERRENO", "ESTRATO",
@@ -274,18 +277,41 @@ function indicePorNombre(nombre) { const k = norm(nombre); return cols.findIndex
 function crearFiltro(i) {
   const c = cols[i], cont = document.createElement("div");
   cont.className = "filtro"; cont.dataset.i = i;
-  cont.innerHTML = `<span title="${esc(c.nombre)}">${esc(c.nombre)}</span>`;
+  cont.innerHTML = `<span class="nombre" title="${esc(c.nombre)}">${esc(c.nombre)}</span>`;
   const marcar = activo => cont.classList.toggle("activo", !!activo);
-  if (c.tipo === "fecha" || c.tipo === "moneda" || c.tipo === "numero") {
-    const tipoInput = c.tipo === "fecha" ? "date" : "number";
+  if (c.tipo === "fecha") {
     const r = document.createElement("div"); r.className = "rango";
-    r.innerHTML = `<input type="${tipoInput}" placeholder="Desde" title="Desde"><input type="${tipoInput}" placeholder="Hasta" title="Hasta">`;
+    r.innerHTML = `<input type="date" title="Desde"><input type="date" title="Hasta">`;
     const [a, b] = r.querySelectorAll("input");
     const cambio = () => {
-      filtros[i] = { tipo: c.tipo === "fecha" ? "rangoFecha" : "rangoNum", a: a.value, b: b.value };
+      filtros[i] = { tipo: "rangoFecha", a: a.value, b: b.value };
       marcar(a.value || b.value); aplicarConEspera();
     };
     a.oninput = b.oninput = cambio; cont.appendChild(r);
+  } else if (c.tipo === "moneda" || c.tipo === "numero") {
+    // Números: Mayor que / Igual a / Menor que / Entre
+    const cab = document.createElement("div"); cab.className = "filtro-cab";
+    cab.appendChild(cont.querySelector(".nombre"));
+    const op = document.createElement("select"); op.className = "op"; op.title = "Tipo de comparación";
+    op.innerHTML = `<option value="mayor">Mayor que</option><option value="igual">Igual a</option>
+      <option value="menor">Menor que</option><option value="entre">Entre</option>`;
+    cab.appendChild(op); cont.appendChild(cab);
+    const r = document.createElement("div"); r.className = "rango";
+    r.innerHTML = `<input type="text" inputmode="decimal"><input type="text" inputmode="decimal" placeholder="Hasta">`;
+    const [a, b] = r.querySelectorAll("input");
+    const cambio = () => {
+      const entre = op.value === "entre";
+      b.style.display = entre ? "" : "none";
+      a.style.width = entre ? "50%" : "100%";
+      a.placeholder = entre ? "Desde" : "Escribe un valor…";
+      const na = aNumero(a.value.trim()), nb = aNumero(b.value.trim());
+      const va = a.value.trim() !== "" && !isNaN(na), vb = entre && b.value.trim() !== "" && !isNaN(nb);
+      filtros[i] = { tipo: "num", op: op.value, a: va ? "1" : "", b: vb ? "1" : "", na, nb };
+      marcar(va || vb); aplicarConEspera();
+    };
+    a.oninput = b.oninput = op.onchange = cambio;
+    cont.appendChild(r);
+    cambio(); delete filtros[i]; // estado inicial sin filtrar
   } else if (c.opciones.length <= 40) {
     const s = document.createElement("select");
     s.innerHTML = `<option value="">Todos</option>` + c.opciones.map(([v, k]) =>
@@ -340,9 +366,13 @@ function aplicar() {
       else if (fl.tipo === "contiene") { if (!norm(v).includes(fl.a)) return false; }
       else if (fl.tipo === "rangoFecha") {
         if (!v || (fl.a && v < fl.a) || (fl.b && v > fl.b)) return false;
-      } else if (fl.tipo === "rangoNum") {
+      } else if (fl.tipo === "num") {
         const x = f.n[i];
-        if (isNaN(x) || (fl.a !== "" && x < Number(fl.a)) || (fl.b !== "" && x > Number(fl.b))) return false;
+        if (isNaN(x)) return false;
+        if (fl.op === "mayor" && fl.a && !(x > fl.na)) return false;
+        if (fl.op === "menor" && fl.a && !(x < fl.na)) return false;
+        if (fl.op === "igual" && fl.a && Math.abs(x - fl.na) > 1e-6) return false;
+        if (fl.op === "entre" && ((fl.a && x < fl.na) || (fl.b && x > fl.nb))) return false;
       }
     }
     return true;
@@ -456,8 +486,11 @@ $("ant").onclick = () => { pagina--; pintar(); };
 $("sig").onclick = () => { pagina++; pintar(); };
 $("limpiar").onclick = () => {
   $("buscar").value = "";
-  document.querySelectorAll(".filtro input, .filtro select").forEach(el => el.value = "");
+  document.querySelectorAll(".filtro input").forEach(el => el.value = "");
+  document.querySelectorAll(".filtro select").forEach(el => el.selectedIndex = 0);
+  document.querySelectorAll(".filtro select.op").forEach(el => el.onchange());
   document.querySelectorAll(".filtro.activo").forEach(el => el.classList.remove("activo"));
+  clearTimeout(espera);
   for (const k in filtros) delete filtros[k];
   aplicar();
 };
