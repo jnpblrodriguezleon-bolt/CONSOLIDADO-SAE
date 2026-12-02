@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Consolidado de Inmuebles</title>
+<style>
+  :root {
+    --fondo: #f5f6f8; --tarjeta: #ffffff; --texto: #1d2733; --suave: #5f6b7a;
+    --borde: #dfe3e8; --acento: #1d4ed8; --acento-suave: #e9effd; --chip: #eef1f5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--fondo); color: var(--texto); font-size: 15px; }
+  header { max-width: 1400px; margin: 0 auto; padding: 26px 22px 6px; }
+  h1 { margin: 0 0 4px; font-size: 1.55rem; letter-spacing: -.01em; }
+  .sub { color: var(--suave); margin: 0; }
+  main { max-width: 1400px; margin: 0 auto; padding: 14px 22px 40px; }
+  .panel { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px;
+           padding: 16px; margin-bottom: 14px; }
+  .fila { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input, select { padding: 8px 10px; border: 1px solid var(--borde); border-radius: 7px;
+                  font: inherit; font-size: .92rem; background: #fff; color: var(--texto); min-width: 0; }
+  input:focus, select:focus { outline: 2px solid var(--acento-suave); border-color: var(--acento); }
+  #buscar { flex: 1; min-width: 240px; font-size: 1rem; padding: 10px 12px; }
+  button { padding: 8px 13px; border: 1px solid var(--borde); border-radius: 7px; background: #fff;
+           cursor: pointer; font: inherit; font-size: .9rem; color: var(--texto); }
+  button:hover:not(:disabled) { background: var(--acento-suave); border-color: var(--acento); }
+  button:disabled { opacity: .45; cursor: default; }
+  .filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 12px; margin-top: 14px; }
+  .filtro { display: flex; flex-direction: column; gap: 4px; }
+  .filtro > span { font-size: .74rem; font-weight: 650; color: var(--suave); text-transform: uppercase;
+                   letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .filtro.activo > span { color: var(--acento); }
+  .filtro.activo input, .filtro.activo select { border-color: var(--acento); background: var(--acento-suave); }
+  .rango { display: flex; gap: 6px; } .rango input { width: 50%; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--acento); font-weight: 600; font-size: .92rem; padding: 4px 0; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px;
+          margin-top: 10px; font-size: .88rem; }
+  .cols label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .barra { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+  .info { color: var(--suave); font-size: .92rem; } .info b { color: var(--texto); }
+  .tabla-wrap { overflow: auto; max-height: 72vh; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+  th, td { padding: 9px 11px; text-align: left; border-bottom: 1px solid var(--borde); white-space: nowrap;
+           max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+  th { background: #eef1f5; position: sticky; top: 0; cursor: pointer; user-select: none; z-index: 1; font-size: .8rem; }
+  th:hover { background: var(--acento-suave); }
+  th .flecha { color: var(--acento); margin-left: 4px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr { cursor: pointer; } tbody tr:hover td { background: #f7f9fc; }
+  .vacio { color: #b3bcc7; }
+  .paginas { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 12px;
+             color: var(--suave); font-size: .9rem; flex-wrap: wrap; }
+  .error { color: #b42318; }
+  .cargando { padding: 40px; text-align: center; color: var(--suave); }
+  /* Ficha */
+  .fondo-modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: none;
+                 align-items: flex-start; justify-content: center; padding: 30px 14px; z-index: 10; overflow: auto; }
+  .fondo-modal.abierto { display: flex; }
+  .modal { background: #fff; border-radius: 12px; max-width: 900px; width: 100%; padding: 20px 22px;
+           box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  .modal-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .modal h2 { margin: 0; font-size: 1.15rem; }
+  .ficha { display: grid; grid-template-columns: minmax(170px, 34%) 1fr; font-size: .9rem; }
+  .ficha div { padding: 7px 8px; border-bottom: 1px solid var(--borde); word-break: break-word; }
+  .ficha .k { color: var(--suave); font-weight: 600; font-size: .8rem; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<header>
+  <!-- Cambia aquí el título y la descripción -->
+  <h1>Consolidado de Inmuebles</h1>
+  <p class="sub">Consulta de portafolios · solo lectura</p>
+</header>
+
+<main>
+  <div class="panel">
+    <div class="fila">
+      <input type="search" id="buscar" placeholder="Buscar en todas las columnas (folio, dirección, municipio, ID…)">
+      <button id="limpiar">Limpiar filtros</button>
+      <button id="descargar">Descargar resultados (CSV)</button>
+    </div>
+    <div class="filtros" id="filtrosPrincipales"></div>
+    <details id="detMasFiltros">
+      <summary>Más filtros (todas las columnas)</summary>
+      <div class="filtros" id="filtrosResto"></div>
+    </details>
+    <details>
+      <summary>Columnas visibles en la tabla</summary>
+      <div class="fila" style="margin-top:10px">
+        <button id="colsTodas">Mostrar todas</button>
+        <button id="colsPred">Volver a las predeterminadas</button>
+      </div>
+      <div class="cols" id="cols"></div>
+    </details>
+  </div>
+
+  <div class="barra">
+    <div class="info" id="info">Cargando datos…</div>
+    <div class="info">Haz clic en una fila para ver la ficha completa</div>
+  </div>
+  <div class="tabla-wrap">
+    <table id="tabla"><thead></thead><tbody></tbody></table>
+    <div class="cargando" id="cargando">Cargando la base de datos, puede tardar unos segundos…</div>
+  </div>
+  <div class="paginas">
+    <span>Filas por página</span>
+    <select id="porPagina"><option>25</option><option selected>50</option><option>100</option><option>500</option></select>
+    <button id="ant">‹ Anterior</button>
+    <span id="numPag"></span>
+    <button id="sig">Siguiente ›</button>
+  </div>
+</main>
+
+<div class="fondo-modal" id="fondoModal">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-cab">
+      <h2 id="fichaTitulo">Ficha</h2>
+      <div class="fila">
+        <label style="font-size:.85rem;color:var(--suave)"><input type="checkbox" id="ocultarVacios" checked> Ocultar campos vacíos</label>
+        <button id="cerrar">Cerrar ✕</button>
+      </div>
+    </div>
+    <div class="ficha" id="ficha"></div>
+  </div>
+</div>
+
+<script>
+// ================== CONFIGURACIÓN (puedes editar esto) ==================
+const CONFIG = {
+  archivo: "datos.csv",
+  // Filtros que se muestran arriba. El resto queda en "Más filtros".
+  filtrosPrincipales: ["UNIDAD DE NEGOCIO", "DEPARTAMENTO", "MUNICIPIO", "CLASIFICACIÓN ACTIVO",
+    "SUBTIPO ACTIVO", "DIRECCIÓN TERRITORIAL", "ESTADO LEGAL", "ESTADO INVENTARIO",
+    "ESTADO DE OCUPACION", "ESTADO COMERCIAL", "ESTRATO", "AVALÚO CATASTRAL"],
+  // Columnas que se ven en la tabla al abrir la página (en la ficha se ven todas).
+  columnasVisibles: ["IDACTIVO", "FOLIO DE MATRÍCULA", "UNIDAD DE NEGOCIO", "CLASIFICACIÓN ACTIVO",
+    "DEPARTAMENTO", "MUNICIPIO", "DIRECCIÓN", "AREA CONSTRUIDA", "AREA TERRENO", "ESTRATO",
+    "ESTADO LEGAL", "ESTADO INVENTARIO", "ESTADO DE OCUPACION", "AVALÚO CATASTRAL", "ESTADO COMERCIAL"],
+  // Columnas con dinero (se muestran como $ 1.234.567) y columnas numéricas (áreas, porcentajes).
+  patronMoneda: /AVAL|RENTA|PRODUCTIVIDAD/i,
+  patronNumero: /^AREA |^AREA$|PORCENTAJE/i,
+  // Columnas que se suman en la línea de resultados.
+  sumar: ["AVALÚO CATASTRAL", "AVALUO COMERCIAL"],
+  // Valores que se tratan como vacíos.
+  vacios: ["#N/A", "#N/D", "#REF!", "#¡REF!", "#VALUE!", "#¡VALOR!", "#DIV/0!", "#¡DIV/0!", "#NAME?", "#¿NOMBRE?"]
+};
+// =========================================================================
+
+const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const collator = new Intl.Collator("es", { numeric: true, sensitivity: "base" });
+const fmtPesos = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
+const fmtNum = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
+const VACIOS = new Set(CONFIG.vacios);
+const $ = id => document.getElementById(id);
+
+let cols = [];      // {nombre, tipo: texto|moneda|numero|fecha, opciones}
+let filas = [];     // {v: [...], n: [...], s: "texto de búsqueda"}
+let filtradas = [], visibles = [], orden = { col: null, asc: true }, pagina = 1;
+const filtros = {};
+
+// ---------- Lectura de CSV (rápida; soporta comillas y separador , o ;) ----------
+function parsearCSV(t) {
+  if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+  const fin1 = t.indexOf("\n"), primera = t.slice(0, fin1 < 0 ? t.length : fin1);
+  const sep = primera.split(";").length > primera.split(",").length ? ";" : ",";
+  const SEP = sep.charCodeAt(0), n = t.length, res = [];
+  let fila = [], i = 0;
+  while (i < n) {
+    let val;
+    if (t.charCodeAt(i) === 34) {               // campo entre comillas
+      let j = i + 1, s = "";
+      for (;;) {
+        const k = t.indexOf('"', j);
+        if (k < 0) { s += t.slice(j); i = n; break; }
+        if (t.charCodeAt(k + 1) === 34) { s += t.slice(j, k + 1); j = k + 2; continue; }
+        s += t.slice(j, k); i = k + 1; break;
+      }
+      while (i < n) { const c = t.charCodeAt(i); if (c === SEP || c === 10 || c === 13) break; i++; }
+      val = s;
+    } else {
+      let j = i;
+      while (j < n) { const c = t.charCodeAt(j); if (c === SEP || c === 10 || c === 13) break; j++; }
+      val = t.slice(i, j); i = j;
+    }
+    fila.push(val);
+    if (i >= n) { res.push(fila); break; }
+    if (t.charCodeAt(i) === SEP) { i++; if (i >= n) { fila.push(""); res.push(fila); } continue; }
+    if (t.charCodeAt(i) === 13 && t.charCodeAt(i + 1) === 10) i += 2; else i++;
+    res.push(fila); fila = [];
+  }
+  return res.filter(f => f.some(v => v.trim() !== ""));
+}
+
+// ---------- Conversión de números y fechas ----------
+function aNumero(v) {
+  let s = v.replace(/[$\s ]/g, "");
+  if (!/^-?[\d.,]+$/.test(s)) return NaN;
+  if (s.includes(".") && s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (s.includes(",")) s = s.replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  return Number(s);
+}
+const RX_FECHA = /^(\d{1,4})[\/-](\d{1,2})[\/-](\d{1,4})(?:[ T]|$)/;
+function detectarFormatoFecha(valores) { // devuelve "ymd" | "mdy" | "dmy" | null
+  let ok = 0, primero12 = false, segundo12 = false, ymd = false;
+  for (const v of valores) {
+    const m = RX_FECHA.exec(v); if (!m) continue; ok++;
+    if (m[1].length === 4) ymd = true;
+    else { if (+m[1] > 12) primero12 = true; if (+m[2] > 12) segundo12 = true; }
+  }
+  if (ok < valores.length * 0.9) return null;
+  if (ymd) return "ymd";
+  if (primero12 && !segundo12) return "dmy";
+  return "mdy"; // formato de Excel en inglés (como el archivo original)
+}
+function aISO(v, f) {
+  const m = RX_FECHA.exec(v); if (!m) return "";
+  let y, mo, d;
+  if (f === "ymd") [y, mo, d] = [m[1], m[2], m[3]];
+  else if (f === "dmy") [d, mo, y] = [m[1], m[2], m[3]];
+  else [mo, d, y] = [m[1], m[2], m[3]];
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+function mostrar(i, fila) {
+  const c = cols[i], v = fila.v[i];
+  if (v === "") return "";
+  if (c.tipo === "fecha") { const [y, m, d] = v.split("-"); return `${d}/${m}/${y}`; }
+  if (c.tipo === "moneda") return isNaN(fila.n[i]) ? v : "$ " + fmtPesos.format(fila.n[i]);
+  if (c.tipo === "numero") return isNaN(fila.n[i]) ? v : fmtNum.format(fila.n[i]);
+  return v;
+}
+
+// ---------- Preparar datos ----------
+function preparar(datos) {
+  const cab = datos[0].map(c => c.trim());
+  const crudas = datos.slice(1).map(f => cab.map((_, i) => {
+    const v = (f[i] ?? "").trim(); return VACIOS.has(v) ? "" : v;
+  }));
+  cols = cab.map((nombre, i) => {
+    const llenos = crudas.map(f => f[i]).filter(v => v !== "");
+    let tipo = "texto", formatoFecha = null;
+    const numericos = () => llenos.length > 0 && llenos.filter(v => !isNaN(aNumero(v))).length >= llenos.length * 0.9;
+    if (CONFIG.patronMoneda.test(nombre) && numericos()) tipo = "moneda";
+    else if (CONFIG.patronNumero.test(nombre) && numericos()) tipo = "numero";
+    else if (llenos.length && (formatoFecha = detectarFormatoFecha(llenos.slice(0, 3000)))) tipo = "fecha";
+    return { nombre, clave: norm(nombre), tipo, formatoFecha };
+  });
+  filas = crudas.map(v => {
+    const n = new Array(cols.length);
+    cols.forEach((c, i) => {
+      if (c.tipo === "fecha") v[i] = v[i] ? aISO(v[i], c.formatoFecha) : "";
+      else if (c.tipo === "moneda" || c.tipo === "numero") n[i] = v[i] === "" ? NaN : aNumero(v[i]);
+    });
+    const fila = { v, n };
+    fila.s = norm(cols.map((c, i) => c.tipo === "fecha" ? mostrar(i, fila) + " " + v[i] : v[i]).join(" | "));
+    return fila;
+  });
+  // Opciones para los filtros de texto
+  cols.forEach((c, i) => {
+    if (c.tipo !== "texto") return;
+    const conteo = new Map();
+    for (const f of filas) if (f.v[i] !== "") conteo.set(f.v[i], (conteo.get(f.v[i]) || 0) + 1);
+    c.opciones = [...conteo.entries()].sort((a, b) => collator.compare(a[0], b[0]));
+  });
+}
+
+// ---------- Filtros ----------
+function indicePorNombre(nombre) { const k = norm(nombre); return cols.findIndex(c => c.clave === k); }
+
+function crearFiltro(i) {
+  const c = cols[i], cont = document.createElement("div");
+  cont.className = "filtro"; cont.dataset.i = i;
+  cont.innerHTML = `<span title="${esc(c.nombre)}">${esc(c.nombre)}</span>`;
+  const marcar = activo => cont.classList.toggle("activo", !!activo);
+  if (c.tipo === "fecha" || c.tipo === "moneda" || c.tipo === "numero") {
+    const tipoInput = c.tipo === "fecha" ? "date" : "number";
+    const r = document.createElement("div"); r.className = "rango";
+    r.innerHTML = `<input type="${tipoInput}" placeholder="Desde" title="Desde"><input type="${tipoInput}" placeholder="Hasta" title="Hasta">`;
+    const [a, b] = r.querySelectorAll("input");
+    const cambio = () => {
+      filtros[i] = { tipo: c.tipo === "fecha" ? "rangoFecha" : "rangoNum", a: a.value, b: b.value };
+      marcar(a.value || b.value); aplicarConEspera();
+    };
+    a.oninput = b.oninput = cambio; cont.appendChild(r);
+  } else if (c.opciones.length <= 40) {
+    const s = document.createElement("select");
+    s.innerHTML = `<option value="">Todos</option>` + c.opciones.map(([v, k]) =>
+      `<option value="${esc(v)}">${esc(v)} (${fmtNum.format(k)})</option>`).join("");
+    s.onchange = () => { filtros[i] = { tipo: "igual", a: s.value }; marcar(s.value); aplicar(); };
+    cont.appendChild(s);
+  } else {
+    const inp = document.createElement("input");
+    inp.placeholder = "Escribe para filtrar…";
+    if (c.opciones.length <= 2000) {
+      const dl = document.createElement("datalist"); dl.id = "dl" + i;
+      dl.innerHTML = c.opciones.map(([v]) => `<option value="${esc(v)}">`).join("");
+      inp.setAttribute("list", dl.id); cont.appendChild(dl);
+    }
+    const exactos = new Set(c.opciones.map(([v]) => v));
+    inp.oninput = () => {
+      const val = inp.value.trim();
+      filtros[i] = exactos.has(val) ? { tipo: "igual", a: val } : { tipo: "contiene", a: norm(val) };
+      marcar(val); aplicarConEspera();
+    };
+    cont.appendChild(inp);
+  }
+  return cont;
+}
+
+function crearFiltros() {
+  let principales = CONFIG.filtrosPrincipales.map(indicePorNombre).filter(i => i >= 0);
+  if (!principales.length) principales = cols.map((_, i) => i).slice(0, 8);
+  principales.forEach(i => $("filtrosPrincipales").appendChild(crearFiltro(i)));
+  // El resto se construye solo cuando se abre "Más filtros" (carga más rápida)
+  let hecho = false;
+  $("detMasFiltros").addEventListener("toggle", () => {
+    if (hecho || !$("detMasFiltros").open) return; hecho = true;
+    const frag = document.createDocumentFragment();
+    cols.forEach((_, i) => { if (!principales.includes(i)) frag.appendChild(crearFiltro(i)); });
+    $("filtrosResto").appendChild(frag);
+  });
+}
+
+let espera;
+function aplicarConEspera() { clearTimeout(espera); espera = setTimeout(aplicar, 220); }
+
+function aplicar() {
+  const q = norm($("buscar").value);
+  const partes = q ? q.split(/\s+/) : [];
+  const activos = Object.entries(filtros).filter(([, f]) => f.a || f.b).map(([i, f]) => [Number(i), f]);
+  filtradas = filas.filter(f => {
+    for (const p of partes) if (!f.s.includes(p)) return false;
+    for (const [i, fl] of activos) {
+      const v = f.v[i];
+      if (fl.tipo === "igual") { if (v !== fl.a) return false; }
+      else if (fl.tipo === "contiene") { if (!norm(v).includes(fl.a)) return false; }
+      else if (fl.tipo === "rangoFecha") {
+        if (!v || (fl.a && v < fl.a) || (fl.b && v > fl.b)) return false;
+      } else if (fl.tipo === "rangoNum") {
+        const x = f.n[i];
+        if (isNaN(x) || (fl.a !== "" && x < Number(fl.a)) || (fl.b !== "" && x > Number(fl.b))) return false;
+      }
+    }
+    return true;
+  });
+  ordenar(); pagina = 1; pintar();
+  const nAct = activos.length + (q ? 1 : 0);
+  $("limpiar").textContent = nAct ? `Limpiar filtros (${nAct})` : "Limpiar filtros";
+}
+
+function ordenar() {
+  if (orden.col === null) return;
+  const i = orden.col, c = cols[i], dir = orden.asc ? 1 : -1;
+  const numerica = c.tipo === "moneda" || c.tipo === "numero";
+  filtradas.sort((a, b) => {
+    if (numerica) {
+      const x = a.n[i], y = b.n[i];
+      if (isNaN(x)) return isNaN(y) ? 0 : 1; if (isNaN(y)) return -1;
+      return (x - y) * dir;
+    }
+    const x = a.v[i], y = b.v[i];
+    if (!x) return y ? 1 : 0; if (!y) return -1;
+    return collator.compare(x, y) * dir;
+  });
+}
+
+// ---------- Tabla ----------
+function pintar() {
+  $("tabla").querySelector("thead").innerHTML = "<tr>" + visibles.map(i =>
+    `<th data-i="${i}" title="Ordenar por ${esc(cols[i].nombre)}">${esc(cols[i].nombre)}${orden.col === i ? `<span class="flecha">${orden.asc ? "▲" : "▼"}</span>` : ""}</th>`).join("") + "</tr>";
+  const porPag = Number($("porPagina").value);
+  const totalPag = Math.max(1, Math.ceil(filtradas.length / porPag));
+  pagina = Math.min(Math.max(1, pagina), totalPag);
+  const ini = (pagina - 1) * porPag, trozo = filtradas.slice(ini, ini + porPag);
+  $("tabla").querySelector("tbody").innerHTML = trozo.map((f, k) => "<tr data-k=\"" + (ini + k) + "\">" + visibles.map(i => {
+    const t = mostrar(i, f), num = cols[i].tipo === "moneda" || cols[i].tipo === "numero";
+    return `<td${num ? ' class="num"' : ""} title="${esc(t)}">${t === "" ? '<span class="vacio">—</span>' : esc(t)}</td>`;
+  }).join("") + "</tr>").join("");
+
+  let txt = `Mostrando <b>${fmtNum.format(filtradas.length)}</b> de ${fmtNum.format(filas.length)} inmuebles`;
+  CONFIG.sumar.map(indicePorNombre).filter(i => i >= 0 && cols[i].tipo === "moneda").forEach(i => {
+    let s = 0; for (const f of filtradas) if (!isNaN(f.n[i])) s += f.n[i];
+    txt += ` · ${esc(cols[i].nombre)}: <b>$ ${fmtPesos.format(s)}</b>`;
+  });
+  $("info").innerHTML = txt;
+  $("numPag").textContent = `Página ${fmtNum.format(pagina)} de ${fmtNum.format(totalPag)}`;
+  $("ant").disabled = pagina <= 1; $("sig").disabled = pagina >= totalPag;
+}
+
+// ---------- Columnas visibles ----------
+function columnasPredeterminadas() {
+  const v = CONFIG.columnasVisibles.map(indicePorNombre).filter(i => i >= 0);
+  return v.length ? v : cols.map((_, i) => i).slice(0, 12);
+}
+function guardarColumnas() {
+  try { localStorage.setItem("columnasVisibles", JSON.stringify(visibles.map(i => cols[i].nombre))); } catch (e) {}
+}
+function cargarColumnas() {
+  try {
+    const g = JSON.parse(localStorage.getItem("columnasVisibles") || "null");
+    if (Array.isArray(g)) { const v = g.map(indicePorNombre).filter(i => i >= 0); if (v.length) return v; }
+  } catch (e) {}
+  return columnasPredeterminadas();
+}
+function pintarSelectorColumnas() {
+  $("cols").innerHTML = cols.map((c, i) =>
+    `<label><input type="checkbox" data-i="${i}" ${visibles.includes(i) ? "checked" : ""}> ${esc(c.nombre)}</label>`).join("");
+}
+$("cols").addEventListener("change", e => {
+  const i = Number(e.target.dataset.i);
+  visibles = e.target.checked ? [...visibles, i].sort((a, b) => a - b) : visibles.filter(x => x !== i);
+  if (!visibles.length) { visibles = [i]; e.target.checked = true; }
+  guardarColumnas(); pintar();
+});
+$("colsTodas").onclick = () => { visibles = cols.map((_, i) => i); guardarColumnas(); pintarSelectorColumnas(); pintar(); };
+$("colsPred").onclick = () => { visibles = columnasPredeterminadas(); guardarColumnas(); pintarSelectorColumnas(); pintar(); };
+
+// ---------- Ficha del inmueble ----------
+let filaFicha = null;
+function abrirFicha(f) {
+  filaFicha = f;
+  const titulo = [0, indicePorNombre("FOLIO DE MATRÍCULA")].filter(i => i >= 0).map(i => mostrar(i, f)).filter(Boolean);
+  $("fichaTitulo").textContent = "Inmueble " + titulo.join(" · ");
+  pintarFicha(); $("fondoModal").classList.add("abierto");
+}
+function pintarFicha() {
+  const ocultar = $("ocultarVacios").checked;
+  $("ficha").innerHTML = cols.map((c, i) => {
+    const t = mostrar(i, filaFicha);
+    if (ocultar && t === "") return "";
+    return `<div class="k">${esc(c.nombre)}</div><div>${t === "" ? '<span class="vacio">—</span>' : esc(t)}</div>`;
+  }).join("");
+}
+$("ocultarVacios").onchange = pintarFicha;
+$("cerrar").onclick = () => $("fondoModal").classList.remove("abierto");
+$("fondoModal").onclick = e => { if (e.target.id === "fondoModal") $("fondoModal").classList.remove("abierto"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("fondoModal").classList.remove("abierto"); });
+
+// ---------- Eventos ----------
+$("tabla").querySelector("thead").addEventListener("click", e => {
+  const th = e.target.closest("th"); if (!th) return;
+  const i = Number(th.dataset.i);
+  orden = { col: i, asc: orden.col === i ? !orden.asc : true };
+  ordenar(); pintar();
+});
+$("tabla").querySelector("tbody").addEventListener("click", e => {
+  const tr = e.target.closest("tr"); if (tr) abrirFicha(filtradas[Number(tr.dataset.k)]);
+});
+$("buscar").oninput = aplicarConEspera;
+$("porPagina").onchange = () => { pagina = 1; pintar(); };
+$("ant").onclick = () => { pagina--; pintar(); };
+$("sig").onclick = () => { pagina++; pintar(); };
+$("limpiar").onclick = () => {
+  $("buscar").value = "";
+  document.querySelectorAll(".filtro input, .filtro select").forEach(el => el.value = "");
+  document.querySelectorAll(".filtro.activo").forEach(el => el.classList.remove("activo"));
+  for (const k in filtros) delete filtros[k];
+  aplicar();
+};
+$("descargar").onclick = () => {
+  const q = v => /[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const lineas = [cols.map(c => q(c.nombre)).join(";")];
+  for (const f of filtradas) lineas.push(cols.map((_, i) => q(mostrar(i, f))).join(";"));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + lineas.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = "inmuebles_filtrados.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+// ---------- Carga ----------
+fetch(CONFIG.archivo + "?v=" + Date.now())
+  .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+  .then(t => {
+    preparar(parsearCSV(t));
+    visibles = cargarColumnas();
+    crearFiltros(); pintarSelectorColumnas();
+    $("cargando").remove();
+    aplicar();
+  })
+  .catch(() => {
+    $("cargando").innerHTML = `<span class="error">No se pudo cargar "${esc(CONFIG.archivo)}". Verifica que esté en la misma carpeta que index.html y que se llame exactamente así.<br>
+      Si abriste la página con doble clic desde tu computador no funcionará: tiene que estar publicada (GitHub Pages).</span>`;
+    $("info").textContent = "";
+  });
+</script>
+</body>
+</html>
