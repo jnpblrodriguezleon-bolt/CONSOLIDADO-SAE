@@ -56,6 +56,12 @@
   .paginas { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 12px;
              color: var(--suave); font-size: .9rem; flex-wrap: wrap; }
   .error { color: #b42318; }
+  .col-mapa { width: 1%; text-align: center; }
+  a.ir-mapa { color: var(--acento); text-decoration: none; font-weight: 600; white-space: nowrap; }
+  a.ir-mapa:hover { text-decoration: underline; }
+  a.boton-mapa { padding: 8px 13px; border-radius: 7px; background: var(--acento); color: #fff; text-decoration: none;
+                 font-size: .9rem; font-weight: 600; }
+  a.boton-mapa:hover { filter: brightness(1.1); }
   .cargando { padding: 40px; text-align: center; color: var(--suave); }
   /* Ficha */
   .fondo-modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: none;
@@ -122,6 +128,7 @@
       <h2 id="fichaTitulo">Ficha</h2>
       <div class="fila">
         <label style="font-size:.85rem;color:var(--suave)"><input type="checkbox" id="ocultarVacios" checked> Ocultar campos vacíos</label>
+        <a id="fichaMapa" class="boton-mapa" target="geovisor">🗺 Ver en el geovisor</a>
         <button id="cerrar">Cerrar ✕</button>
       </div>
     </div>
@@ -147,6 +154,9 @@ const CONFIG = {
   patronNumero: /^AREA |^AREA$|PORCENTAJE/i,
   // Columnas que se suman en la línea de resultados.
   sumar: ["AVALÚO CATASTRAL", "AVALUO COMERCIAL"],
+  // Enlace al geovisor: dirección del geovisor y columnas con las que se busca el predio.
+  // Mientras el geovisor funcione en tu computador (iniciar_visor.bat) la dirección es http://127.0.0.1:8000/
+  geovisor: { url: "http://127.0.0.1:8000/", campoFolio: "FOLIO DE MATRÍCULA", campoId: "IDACTIVO" },
   // Valores que se tratan como vacíos.
   vacios: ["#N/A", "#N/D", "#REF!", "#¡REF!", "#VALUE!", "#¡VALOR!", "#DIV/0!", "#¡DIV/0!", "#NAME?", "#¿NOMBRE?"]
 };
@@ -398,15 +408,29 @@ function ordenar() {
   });
 }
 
+// ---------- Enlace al geovisor ----------
+function enlaceGeovisor(f) {
+  const g = CONFIG.geovisor; if (!g || !g.url) return "";
+  const iF = indicePorNombre(g.campoFolio), iI = indicePorNombre(g.campoId);
+  const fmi = iF >= 0 ? f.v[iF] : "", id = iI >= 0 ? f.v[iI] : "";
+  if (!fmi && !id) return "";
+  const q = new URLSearchParams(); if (fmi) q.set("fmi", fmi); if (id) q.set("id", id);
+  return g.url + (g.url.includes("?") ? "&" : "?") + q.toString();
+}
+
 // ---------- Tabla ----------
 function pintar() {
-  $("tabla").querySelector("thead").innerHTML = "<tr>" + visibles.map(i =>
+  const conMapa = !!(CONFIG.geovisor && CONFIG.geovisor.url);
+  $("tabla").querySelector("thead").innerHTML = "<tr>" + (conMapa ? '<th class="col-mapa">Mapa</th>' : "") + visibles.map(i =>
     `<th data-i="${i}" title="Ordenar por ${esc(cols[i].nombre)}">${esc(cols[i].nombre)}${orden.col === i ? `<span class="flecha">${orden.asc ? "▲" : "▼"}</span>` : ""}</th>`).join("") + "</tr>";
   const porPag = Number($("porPagina").value);
   const totalPag = Math.max(1, Math.ceil(filtradas.length / porPag));
   pagina = Math.min(Math.max(1, pagina), totalPag);
   const ini = (pagina - 1) * porPag, trozo = filtradas.slice(ini, ini + porPag);
-  $("tabla").querySelector("tbody").innerHTML = trozo.map((f, k) => "<tr data-k=\"" + (ini + k) + "\">" + visibles.map(i => {
+  $("tabla").querySelector("tbody").innerHTML = trozo.map((f, k) => "<tr data-k=\"" + (ini + k) + "\">" + (conMapa ? (() => {
+    const u = enlaceGeovisor(f);
+    return `<td class="col-mapa">${u ? `<a class="ir-mapa" href="${esc(u)}" target="geovisor" title="Ver este predio en el geovisor">🗺 Ver</a>` : ""}</td>`;
+  })() : "") + visibles.map(i => {
     const t = mostrar(i, f), num = cols[i].tipo === "moneda" || cols[i].tipo === "numero";
     return `<td${num ? ' class="num"' : ""} title="${esc(t)}">${t === "" ? '<span class="vacio">—</span>' : esc(t)}</td>`;
   }).join("") + "</tr>").join("");
@@ -455,6 +479,8 @@ function abrirFicha(f) {
   filaFicha = f;
   const titulo = [0, indicePorNombre("FOLIO DE MATRÍCULA")].filter(i => i >= 0).map(i => mostrar(i, f)).filter(Boolean);
   $("fichaTitulo").textContent = "Inmueble " + titulo.join(" · ");
+  const u = enlaceGeovisor(f);
+  $("fichaMapa").style.display = u ? "" : "none"; if (u) $("fichaMapa").href = u;
   pintarFicha(); $("fondoModal").classList.add("abierto");
 }
 function pintarFicha() {
@@ -472,12 +498,13 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("fondoModa
 
 // ---------- Eventos ----------
 $("tabla").querySelector("thead").addEventListener("click", e => {
-  const th = e.target.closest("th"); if (!th) return;
+  const th = e.target.closest("th"); if (!th || th.dataset.i === undefined) return;
   const i = Number(th.dataset.i);
   orden = { col: i, asc: orden.col === i ? !orden.asc : true };
   ordenar(); pintar();
 });
 $("tabla").querySelector("tbody").addEventListener("click", e => {
+  if (e.target.closest("a")) return; // el enlace al geovisor no abre la ficha
   const tr = e.target.closest("tr"); if (tr) abrirFicha(filtradas[Number(tr.dataset.k)]);
 });
 $("buscar").oninput = aplicarConEspera;
