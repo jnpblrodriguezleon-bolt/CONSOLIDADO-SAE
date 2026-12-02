@@ -3,20 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Consolidado de Inmuebles</title>
+<title>Dirección para la Democratización de Activos Inmuebles Urbanos</title>
 <style>
   :root {
-    --fondo: #f5f6f8; --tarjeta: #ffffff; --texto: #1d2733; --suave: #5f6b7a;
-    --borde: #dfe3e8; --acento: #1d4ed8; --acento-suave: #e9effd; --chip: #eef1f5;
+    /* Azul institucional SAE y blanco */
+    --sae: #1c3d8f; --sae-oscuro: #142d6b;
+    --fondo: #ffffff; --tarjeta: #ffffff; --texto: #1d2433; --suave: #5d667a;
+    --borde: #dde3ef; --acento: #1c3d8f; --acento-suave: #e8eefa; --chip: #eef2fb;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
          background: var(--fondo); color: var(--texto); font-size: 15px; }
-  header { max-width: 1400px; margin: 0 auto; padding: 26px 22px 6px; }
-  h1 { margin: 0 0 4px; font-size: 1.55rem; letter-spacing: -.01em; }
-  .sub { color: var(--suave); margin: 0; }
-  main { max-width: 1400px; margin: 0 auto; padding: 14px 22px 40px; }
-  .panel { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px;
+  body { padding-bottom: 6px; }
+  header { background: var(--sae); color: #fff; padding: 14px 22px; }
+  .cab { max-width: 1400px; margin: 0 auto; display: flex; align-items: center; gap: 16px; }
+  .cab img { height: 66px; width: 66px; object-fit: cover; border-radius: 10px; flex: none; }
+  h1 { margin: 0 0 3px; font-size: 1.45rem; font-weight: 650; letter-spacing: .01em; line-height: 1.25; }
+  .sub { color: rgba(255,255,255,.82); margin: 0; font-size: .95rem; }
+  /* Franja con los colores de la bandera de Colombia */
+  .bandera { position: fixed; left: 0; right: 0; bottom: 0; height: 6px; z-index: 20;
+             background: linear-gradient(to right, #fcd116 0 50%, #003893 50% 75%, #ce1126 75% 100%); }
+  .bandera-cab { height: 4px; background: linear-gradient(to right, #fcd116 0 50%, #003893 50% 75%, #ce1126 75% 100%); }
+  main { max-width: 1400px; margin: 0 auto; padding: 18px 22px 40px; }
+  .panel { background: var(--tarjeta); border: 1px solid var(--borde); border-top: 3px solid var(--sae); border-radius: 10px;
            padding: 16px; margin-bottom: 14px; }
   .fila { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   input, select { padding: 8px 10px; border: 1px solid var(--borde); border-radius: 7px;
@@ -26,10 +35,13 @@
   button { padding: 8px 13px; border: 1px solid var(--borde); border-radius: 7px; background: #fff;
            cursor: pointer; font: inherit; font-size: .9rem; color: var(--texto); }
   button:hover:not(:disabled) { background: var(--acento-suave); border-color: var(--acento); }
+  button.primario { background: var(--sae); color: #fff; border-color: var(--sae); font-weight: 600; }
+  button.primario:hover:not(:disabled) { background: var(--sae-oscuro); border-color: var(--sae-oscuro); }
+  #limpiar { color: var(--sae); border-color: var(--sae); font-weight: 600; }
   button:disabled { opacity: .45; cursor: default; }
   .filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 12px; margin-top: 14px; }
   .filtro { display: flex; flex-direction: column; gap: 4px; }
-  .filtro .nombre { font-size: .74rem; font-weight: 650; color: var(--suave); text-transform: uppercase;
+  .filtro .nombre { font-size: .74rem; font-weight: 650; color: var(--sae); text-transform: uppercase;
                    letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .filtro.activo .nombre { color: var(--acento); }
   .filtro-cab { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
@@ -47,11 +59,12 @@
   table { border-collapse: collapse; width: 100%; font-size: .88rem; }
   th, td { padding: 9px 11px; text-align: left; border-bottom: 1px solid var(--borde); white-space: nowrap;
            max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
-  th { background: #eef1f5; position: sticky; top: 0; cursor: pointer; user-select: none; z-index: 1; font-size: .8rem; }
-  th:hover { background: var(--acento-suave); }
-  th .flecha { color: var(--acento); margin-left: 4px; }
+  th { background: var(--sae); color: #fff; position: sticky; top: 0; cursor: pointer; user-select: none; z-index: 1; font-size: .8rem; }
+  th:hover { background: var(--sae-oscuro); }
+  th .flecha { color: #fcd116; margin-left: 4px; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; }
-  tbody tr { cursor: pointer; } tbody tr:hover td { background: #f7f9fc; }
+  tbody tr { cursor: pointer; } tbody tr:nth-child(even) td { background: #f8faff; }
+  tbody tr:hover td { background: var(--acento-suave); }
   .vacio { color: #b3bcc7; }
   .paginas { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 12px;
              color: var(--suave); font-size: .9rem; flex-wrap: wrap; }
@@ -70,7 +83,8 @@
   .modal { background: #fff; border-radius: 12px; max-width: 900px; width: 100%; padding: 20px 22px;
            box-shadow: 0 20px 50px rgba(0,0,0,.25); }
   .modal-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .modal h2 { margin: 0; font-size: 1.15rem; }
+  .modal { border-top: 5px solid var(--sae); }
+  .modal h2 { margin: 0; font-size: 1.15rem; color: var(--sae); }
   .ficha { display: grid; grid-template-columns: minmax(170px, 34%) 1fr; font-size: .9rem; }
   .ficha div { padding: 7px 8px; border-bottom: 1px solid var(--borde); word-break: break-word; }
   .ficha .k { color: var(--suave); font-weight: 600; font-size: .8rem; text-transform: uppercase; }
@@ -78,17 +92,25 @@
 </head>
 <body>
 <header>
-  <!-- Cambia aquí el título y la descripción -->
-  <h1>Consolidado de Inmuebles</h1>
-  <p class="sub">Consulta de portafolios · solo lectura</p>
+  <div class="cab">
+    <!-- Logo: si subes "logo_sae.png" junto a index.html se usa ese; si no, se usa el logo incluido -->
+    <img id="logo" src="logo_sae.png" alt="SAE - Sociedad de Activos Especiales"
+         onerror="this.onerror=null; this.src='data:image/jpeg;base64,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'">
+    <div>
+      <!-- Cambia aquí el título y la descripción -->
+      <h1>Dirección para la Democratización de Activos Inmuebles Urbanos</h1>
+      <p class="sub">Consolidado de Inmuebles · consulta de solo lectura</p>
+    </div>
+  </div>
 </header>
+<div class="bandera-cab"></div>
 
 <main>
   <div class="panel">
     <div class="fila">
       <input type="search" id="buscar" placeholder="Buscar en todas las columnas (folio, dirección, municipio, ID…)">
       <button id="limpiar">Limpiar filtros</button>
-      <button id="descargar">Descargar resultados (CSV)</button>
+      <button id="descargar" class="primario">Descargar resultados (CSV)</button>
     </div>
     <div class="filtros" id="filtrosPrincipales"></div>
     <details id="detMasFiltros">
@@ -121,6 +143,8 @@
     <button id="sig">Siguiente ›</button>
   </div>
 </main>
+
+<div class="bandera" aria-hidden="true"></div>
 
 <div class="fondo-modal" id="fondoModal">
   <div class="modal" role="dialog" aria-modal="true">
