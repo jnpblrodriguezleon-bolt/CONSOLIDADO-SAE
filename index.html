@@ -47,6 +47,30 @@
   .filtro-cab { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
   .filtro-cab select { padding: 1px 4px; font-size: .74rem; border-radius: 5px; flex-shrink: 0; }
   .filtro.activo input, .filtro.activo select { border-color: var(--acento); background: var(--acento-suave); }
+  .multi { position: relative; }
+  .multi-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left;
+               padding: 8px 10px; font-size: .92rem; border-radius: 7px; }
+  .multi-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .multi-flecha { color: var(--suave); font-size: .8rem; }
+  .filtro.activo .multi-btn { border-color: var(--acento); background: var(--acento-suave); font-weight: 600; color: var(--sae); }
+  .multi-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: max(100%, 300px);
+               background: #fff; border: 1px solid var(--borde); border-radius: 9px; padding: 8px;
+               box-shadow: 0 12px 30px rgba(20, 45, 107, .18); }
+  .multi-pop.derecha { left: auto; right: 0; }
+  .multi-pop[hidden] { display: none; }
+  .multi-buscar { width: 100%; margin-bottom: 6px; }
+  .multi-acc { display: flex; justify-content: space-between; font-size: .8rem; padding: 2px 4px 6px;
+               border-bottom: 1px solid var(--borde); margin-bottom: 4px; }
+  .multi-acc a { color: var(--sae); cursor: pointer; font-weight: 600; }
+  .multi-acc a:hover { text-decoration: underline; }
+  .multi-lista { max-height: 280px; overflow: auto; }
+  .multi-lista label { display: flex; align-items: flex-start; gap: 8px; padding: 6px 6px; border-radius: 6px;
+                       cursor: pointer; font-size: .88rem; line-height: 1.3; }
+  .multi-lista label:hover { background: var(--acento-suave); }
+  .multi-lista input { margin-top: 2px; accent-color: var(--sae); flex: none; }
+  .multi-lista span { flex: 1; word-break: break-word; }
+  .multi-lista small { color: var(--suave); font-variant-numeric: tabular-nums; }
+  .multi-vacio { padding: 10px; color: var(--suave); font-size: .88rem; }
   .rango { display: flex; gap: 6px; } .rango input { width: 50%; }
   details { margin-top: 12px; }
   summary { cursor: pointer; color: var(--acento); font-weight: 600; font-size: .92rem; padding: 4px 0; }
@@ -346,29 +370,71 @@ function crearFiltro(i) {
     a.oninput = b.oninput = op.onchange = cambio;
     cont.appendChild(r);
     cambio(); delete filtros[i]; // estado inicial sin filtrar
-  } else if (c.opciones.length <= 40) {
-    const s = document.createElement("select");
-    s.innerHTML = `<option value="">Todos</option>` + c.opciones.map(([v, k]) =>
-      `<option value="${esc(v)}">${esc(v)} (${fmtNum.format(k)})</option>`).join("");
-    s.onchange = () => { filtros[i] = { tipo: "igual", a: s.value }; marcar(s.value); aplicar(); };
-    cont.appendChild(s);
+  } else if (c.opciones.length <= 2000) {
+    crearMulti(i, cont, marcar);          // lista con casillas: se pueden marcar varias opciones
   } else {
     const inp = document.createElement("input");
-    inp.placeholder = "Escribe para filtrar…";
-    if (c.opciones.length <= 2000) {
-      const dl = document.createElement("datalist"); dl.id = "dl" + i;
-      dl.innerHTML = c.opciones.map(([v]) => `<option value="${esc(v)}">`).join("");
-      inp.setAttribute("list", dl.id); cont.appendChild(dl);
-    }
-    const exactos = new Set(c.opciones.map(([v]) => v));
+    inp.placeholder = "Uno o varios (con coma)";
+    inp.title = "Puedes escribir varios valores separados por coma, por ejemplo: 001-718006, 370-138954";
     inp.oninput = () => {
-      const val = inp.value.trim();
-      filtros[i] = exactos.has(val) ? { tipo: "igual", a: val } : { tipo: "contiene", a: norm(val) };
-      marcar(val); aplicarConEspera();
+      const terms = inp.value.split(",").map(norm).filter(Boolean);
+      filtros[i] = { tipo: "contiene", a: terms.length ? "1" : "", terms };
+      marcar(terms.length); aplicarConEspera();
     };
     cont.appendChild(inp);
   }
   return cont;
+}
+
+// ---------- Lista desplegable con casillas (selección múltiple) ----------
+function cerrarMultis(excepto) {
+  document.querySelectorAll(".multi-pop").forEach(p => { if (p !== excepto) p.hidden = true; });
+}
+function crearMulti(i, cont, marcar) {
+  const c = cols[i], sel = new Set();
+  const wrap = document.createElement("div"); wrap.className = "multi";
+  wrap.innerHTML = `<button type="button" class="multi-btn"><span class="multi-txt">Todos</span><span class="multi-flecha">▾</span></button>
+    <div class="multi-pop" hidden>
+      <input type="search" class="multi-buscar" placeholder="Buscar opción…">
+      <div class="multi-acc"><a data-a="todos">Marcar visibles</a><a data-a="ninguno">Quitar todas</a></div>
+      <div class="multi-lista"></div>
+    </div>`;
+  const btn = wrap.querySelector(".multi-btn"), pop = wrap.querySelector(".multi-pop");
+  const lista = wrap.querySelector(".multi-lista"), buscar = wrap.querySelector(".multi-buscar");
+  if (c.opciones.length <= 8) buscar.hidden = true;
+  const pintarLista = () => {
+    const q = norm(buscar.value);
+    const ops = c.opciones.filter(([v]) => !q || norm(v).includes(q));
+    lista.innerHTML = ops.map(([v, k]) => `<label><input type="checkbox" value="${esc(v)}"${sel.has(v) ? " checked" : ""}>
+      <span>${esc(v)}</span><small>${fmtNum.format(k)}</small></label>`).join("") || `<div class="multi-vacio">Sin coincidencias</div>`;
+  };
+  const actualizar = () => {
+    const n = sel.size;
+    wrap.querySelector(".multi-txt").textContent = n === 0 ? "Todos" : n === 1 ? [...sel][0] : `${n} seleccionados`;
+    btn.title = n ? [...sel].join(" · ") : "";
+    filtros[i] = { tipo: "en", set: new Set(sel), a: n ? "1" : "" };
+    marcar(n); aplicar();
+  };
+  lista.addEventListener("change", e => {
+    const v = e.target.value; if (e.target.checked) sel.add(v); else sel.delete(v); actualizar();
+  });
+  wrap.querySelector(".multi-acc").addEventListener("click", e => {
+    const a = e.target.dataset.a; if (!a) return;
+    if (a === "todos") lista.querySelectorAll("input").forEach(x => { x.checked = true; sel.add(x.value); });
+    else { sel.clear(); lista.querySelectorAll("input").forEach(x => x.checked = false); }
+    actualizar();
+  });
+  buscar.oninput = pintarLista;
+  btn.onclick = () => {
+    const abrir = pop.hidden; cerrarMultis(pop);
+    if (!abrir) { pop.hidden = true; return; }
+    const r = wrap.getBoundingClientRect();
+    pop.classList.toggle("derecha", r.left + 300 > window.innerWidth);
+    buscar.value = ""; pintarLista(); pop.hidden = false;
+    if (!buscar.hidden) buscar.focus();
+  };
+  wrap.limpiar = () => { sel.clear(); wrap.querySelector(".multi-txt").textContent = "Todos"; btn.title = ""; pop.hidden = true; };
+  cont.appendChild(wrap);
 }
 
 function crearFiltros() {
@@ -396,8 +462,8 @@ function aplicar() {
     for (const p of partes) if (!f.s.includes(p)) return false;
     for (const [i, fl] of activos) {
       const v = f.v[i];
-      if (fl.tipo === "igual") { if (v !== fl.a) return false; }
-      else if (fl.tipo === "contiene") { if (!norm(v).includes(fl.a)) return false; }
+      if (fl.tipo === "en") { if (!fl.set.has(v)) return false; }
+      else if (fl.tipo === "contiene") { const nv = norm(v); if (!fl.terms.some(t => nv.includes(t))) return false; }
       else if (fl.tipo === "rangoFecha") {
         if (!v || (fl.a && v < fl.a) || (fl.b && v > fl.b)) return false;
       } else if (fl.tipo === "num") {
@@ -518,7 +584,8 @@ function pintarFicha() {
 $("ocultarVacios").onchange = pintarFicha;
 $("cerrar").onclick = () => $("fondoModal").classList.remove("abierto");
 $("fondoModal").onclick = e => { if (e.target.id === "fondoModal") $("fondoModal").classList.remove("abierto"); };
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("fondoModal").classList.remove("abierto"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { $("fondoModal").classList.remove("abierto"); cerrarMultis(); } });
+document.addEventListener("click", e => { if (!e.target.closest(".multi")) cerrarMultis(); });
 
 // ---------- Eventos ----------
 $("tabla").querySelector("thead").addEventListener("click", e => {
@@ -540,6 +607,7 @@ $("limpiar").onclick = () => {
   document.querySelectorAll(".filtro input").forEach(el => el.value = "");
   document.querySelectorAll(".filtro select").forEach(el => el.selectedIndex = 0);
   document.querySelectorAll(".filtro select.op").forEach(el => el.onchange());
+  document.querySelectorAll(".multi").forEach(m => m.limpiar());
   document.querySelectorAll(".filtro.activo").forEach(el => el.classList.remove("activo"));
   clearTimeout(espera);
   for (const k in filtros) delete filtros[k];
