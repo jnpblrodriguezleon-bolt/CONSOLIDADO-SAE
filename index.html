@@ -94,6 +94,14 @@
              color: var(--suave); font-size: .9rem; flex-wrap: wrap; }
   .error { color: #b42318; }
   .col-mapa { width: 1%; text-align: center; }
+  .col-sel { width: 1%; text-align: center; padding-left: 12px; padding-right: 4px; }
+  .col-sel input { width: 17px; height: 17px; accent-color: var(--sae); cursor: pointer; vertical-align: middle; }
+  tbody tr.marcada td { background: #fff8d6 !important; }
+  .seleccion { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--acento-suave);
+               border: 1px solid #c9d6f2; border-left: 5px solid var(--sae); border-radius: 9px; padding: 10px 14px; margin-bottom: 12px; }
+  .seleccion #txtSel { flex: 1; min-width: 240px; color: var(--sae); font-size: .92rem; }
+  .seleccion .solo { display: flex; align-items: center; gap: 6px; font-size: .88rem; color: var(--texto); cursor: pointer; }
+  .seleccion .solo input { accent-color: var(--sae); }
   a.ir-mapa { color: var(--acento); text-decoration: none; font-weight: 600; white-space: nowrap; }
   a.ir-mapa:hover { text-decoration: underline; }
   a.boton-mapa { padding: 8px 13px; border-radius: 7px; background: var(--acento); color: #fff; text-decoration: none;
@@ -151,6 +159,12 @@
     </details>
   </div>
 
+  <div class="seleccion" id="barraSel">
+    <span id="txtSel">Marca las casillas ☐ de los inmuebles que quieres incluir en un portafolio.</span>
+    <label class="solo"><input type="checkbox" id="soloSel"> Ver solo seleccionados</label>
+    <button id="quitarSel">Quitar selección</button>
+    <button id="generar" class="primario" disabled>📘 Generar portafolio</button>
+  </div>
   <div class="barra">
     <div class="info" id="info">Cargando datos…</div>
     <div class="info">Haz clic en una fila para ver la ficha completa</div>
@@ -176,6 +190,7 @@
       <h2 id="fichaTitulo">Ficha</h2>
       <div class="fila">
         <label style="font-size:.85rem;color:var(--suave)"><input type="checkbox" id="ocultarVacios" checked> Ocultar campos vacíos</label>
+        <button id="fichaSel">☐ Incluir en el portafolio</button>
         <a id="fichaMapa" class="boton-mapa" target="geovisor">🗺 Ver en el geovisor</a>
         <button id="cerrar">Cerrar ✕</button>
       </div>
@@ -205,6 +220,8 @@ const CONFIG = {
   // Enlace al geovisor: dirección del geovisor y columnas con las que se busca el predio.
   // Mientras el geovisor funcione en tu computador (iniciar_visor.bat) la dirección es http://127.0.0.1:8000/
   geovisor: { url: "http://127.0.0.1:8000/", campoFolio: "FOLIO DE MATRÍCULA", campoId: "IDACTIVO" },
+  // Portafolio: se genera en el geovisor (carpeta del geovisor, archivo portafolio.html)
+  portafolio: { url: "http://127.0.0.1:8000/portafolio.html", maximo: 60 },
   // Valores que se tratan como vacíos.
   vacios: ["#N/A", "#N/D", "#REF!", "#¡REF!", "#VALUE!", "#¡VALOR!", "#DIV/0!", "#¡DIV/0!", "#NAME?", "#¿NOMBRE?"]
 };
@@ -458,7 +475,9 @@ function aplicar() {
   const q = norm($("buscar").value);
   const partes = q ? q.split(/\s+/) : [];
   const activos = Object.entries(filtros).filter(([, f]) => f.a || f.b).map(([i, f]) => [Number(i), f]);
+  const soloSel = $("soloSel").checked;
   filtradas = filas.filter(f => {
+    if (soloSel && !seleccion.has(f)) return false;
     for (const p of partes) if (!f.s.includes(p)) return false;
     for (const [i, fl] of activos) {
       const v = f.v[i];
@@ -498,6 +517,38 @@ function ordenar() {
   });
 }
 
+// ---------- Selección para el portafolio ----------
+const seleccion = new Set();   // filas seleccionadas
+const claveFila = f => { const i = indicePorNombre("IDACTIVO"); return i >= 0 ? f.v[i] : ""; };
+function guardarSeleccion() {
+  try { localStorage.setItem("seleccionPortafolio", JSON.stringify([...seleccion].map(claveFila).filter(Boolean))); } catch (e) {}
+}
+function cargarSeleccion() {
+  try {
+    const ids = new Set(JSON.parse(localStorage.getItem("seleccionPortafolio") || "[]"));
+    if (ids.size) filas.forEach(f => { if (ids.has(claveFila(f))) seleccion.add(f); });
+  } catch (e) {}
+}
+function actualizarBarraSel() {
+  const n = seleccion.size, max = CONFIG.portafolio.maximo;
+  $("txtSel").innerHTML = n ? `<b>${fmtNum.format(n)}</b> ${n === 1 ? "inmueble seleccionado" : "inmuebles seleccionados"} para el portafolio` +
+    (n > max ? ` · <span class="error">máximo ${max} por portafolio</span>` : "")
+    : "Marca las casillas ☐ de los inmuebles que quieres incluir en un portafolio.";
+  $("generar").disabled = n === 0 || n > max;
+  $("generar").textContent = n ? `📘 Generar portafolio (${n})` : "📘 Generar portafolio";
+  $("quitarSel").disabled = n === 0;
+}
+function generarPortafolio() {
+  const lista = [...seleccion];
+  if (!lista.length) return;
+  const datos = lista.map(f => { const o = {}; cols.forEach((c, i) => { if (f.v[i] !== "") o[c.nombre] = f.v[i]; }); return o; });
+  const url = CONFIG.portafolio.url + "#d=" + encodeURIComponent(JSON.stringify(datos));
+  window.open(url, "portafolio");
+}
+$("generar").onclick = generarPortafolio;
+$("quitarSel").onclick = () => { seleccion.clear(); guardarSeleccion(); actualizarBarraSel(); if ($("soloSel").checked) aplicar(); else pintar(); };
+$("soloSel").onchange = () => aplicar();
+
 // ---------- Enlace al geovisor ----------
 function enlaceGeovisor(f) {
   const g = CONFIG.geovisor; if (!g || !g.url) return "";
@@ -511,13 +562,14 @@ function enlaceGeovisor(f) {
 // ---------- Tabla ----------
 function pintar() {
   const conMapa = !!(CONFIG.geovisor && CONFIG.geovisor.url);
-  $("tabla").querySelector("thead").innerHTML = "<tr>" + (conMapa ? '<th class="col-mapa">Mapa</th>' : "") + visibles.map(i =>
+  $("tabla").querySelector("thead").innerHTML = "<tr>" + '<th class="col-sel" title="Seleccionar todos los de esta página"><input type="checkbox" id="selPagina"></th>' + (conMapa ? '<th class="col-mapa">Mapa</th>' : "") + visibles.map(i =>
     `<th data-i="${i}" title="Ordenar por ${esc(cols[i].nombre)}">${esc(cols[i].nombre)}${orden.col === i ? `<span class="flecha">${orden.asc ? "▲" : "▼"}</span>` : ""}</th>`).join("") + "</tr>";
   const porPag = Number($("porPagina").value);
   const totalPag = Math.max(1, Math.ceil(filtradas.length / porPag));
   pagina = Math.min(Math.max(1, pagina), totalPag);
   const ini = (pagina - 1) * porPag, trozo = filtradas.slice(ini, ini + porPag);
-  $("tabla").querySelector("tbody").innerHTML = trozo.map((f, k) => "<tr data-k=\"" + (ini + k) + "\">" + (conMapa ? (() => {
+  $("tabla").querySelector("tbody").innerHTML = trozo.map((f, k) => "<tr data-k=\"" + (ini + k) + "\"" + (seleccion.has(f) ? ' class="marcada"' : "") + ">" +
+    `<td class="col-sel"><input type="checkbox" class="sel"${seleccion.has(f) ? " checked" : ""} title="Incluir en el portafolio"></td>` + (conMapa ? (() => {
     const u = enlaceGeovisor(f);
     return `<td class="col-mapa">${u ? `<a class="ir-mapa" href="${esc(u)}" target="geovisor" title="Ver este predio en el geovisor">🗺 Ver</a>` : ""}</td>`;
   })() : "") + visibles.map(i => {
@@ -525,6 +577,9 @@ function pintar() {
     return `<td${num ? ' class="num"' : ""} title="${esc(t)}">${t === "" ? '<span class="vacio">—</span>' : esc(t)}</td>`;
   }).join("") + "</tr>").join("");
 
+  const selPag = $("selPagina");
+  if (selPag) { const m = trozo.filter(f => seleccion.has(f)).length; selPag.checked = trozo.length > 0 && m === trozo.length; selPag.indeterminate = m > 0 && m < trozo.length; }
+  actualizarBarraSel();
   let txt = `Mostrando <b>${fmtNum.format(filtradas.length)}</b> de ${fmtNum.format(filas.length)} inmuebles`;
   CONFIG.sumar.map(indicePorNombre).filter(i => i >= 0 && cols[i].tipo === "moneda").forEach(i => {
     let s = 0; for (const f of filtradas) if (!isNaN(f.n[i])) s += f.n[i];
@@ -569,6 +624,9 @@ function abrirFicha(f) {
   filaFicha = f;
   const titulo = [0, indicePorNombre("FOLIO DE MATRÍCULA")].filter(i => i >= 0).map(i => mostrar(i, f)).filter(Boolean);
   $("fichaTitulo").textContent = "Inmueble " + titulo.join(" · ");
+  const ponerTxtSel = () => { $("fichaSel").textContent = seleccion.has(f) ? "☑ En el portafolio" : "☐ Incluir en el portafolio"; };
+  ponerTxtSel();
+  $("fichaSel").onclick = () => { if (seleccion.has(f)) seleccion.delete(f); else seleccion.add(f); guardarSeleccion(); ponerTxtSel(); pintar(); };
   const u = enlaceGeovisor(f);
   $("fichaMapa").style.display = u ? "" : "none"; if (u) $("fichaMapa").href = u;
   pintarFicha(); $("fondoModal").classList.add("abierto");
@@ -589,12 +647,28 @@ document.addEventListener("click", e => { if (!e.target.closest(".multi")) cerra
 
 // ---------- Eventos ----------
 $("tabla").querySelector("thead").addEventListener("click", e => {
+  if (e.target.id === "selPagina") {
+    const porPag = Number($("porPagina").value), ini = (pagina - 1) * porPag;
+    filtradas.slice(ini, ini + porPag).forEach(f => e.target.checked ? seleccion.add(f) : seleccion.delete(f));
+    guardarSeleccion(); pintar(); return;
+  }
   const th = e.target.closest("th"); if (!th || th.dataset.i === undefined) return;
   const i = Number(th.dataset.i);
   orden = { col: i, asc: orden.col === i ? !orden.asc : true };
   ordenar(); pintar();
 });
 $("tabla").querySelector("tbody").addEventListener("click", e => {
+  if (e.target.classList.contains("sel")) {
+    const tr = e.target.closest("tr"), f = filtradas[Number(tr.dataset.k)];
+    if (e.target.checked) seleccion.add(f); else seleccion.delete(f);
+    tr.classList.toggle("marcada", e.target.checked);
+    guardarSeleccion();
+    const porPag = Number($("porPagina").value), ini = (pagina - 1) * porPag, trozo = filtradas.slice(ini, ini + porPag);
+    const m = trozo.filter(x => seleccion.has(x)).length, sp = $("selPagina");
+    sp.checked = m === trozo.length; sp.indeterminate = m > 0 && m < trozo.length;
+    actualizarBarraSel(); return;
+  }
+  if (e.target.closest(".col-sel")) return;
   if (e.target.closest("a")) return; // el enlace al geovisor no abre la ficha
   const tr = e.target.closest("tr"); if (tr) abrirFicha(filtradas[Number(tr.dataset.k)]);
 });
@@ -629,6 +703,7 @@ fetch(CONFIG.archivo + "?v=" + Date.now())
   .then(t => {
     preparar(parsearCSV(t));
     visibles = cargarColumnas();
+    cargarSeleccion();
     crearFiltros(); pintarSelectorColumnas();
     $("cargando").remove();
     aplicar();
