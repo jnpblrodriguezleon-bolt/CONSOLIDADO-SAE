@@ -277,6 +277,20 @@
                             margin: 0 auto 12px; animation: none !important; }
   body.exportando .editable, body.exportando .editable:hover { outline: none !important; background: none !important; }
   body.exportando .dato-ajuste:empty, body.exportando .edit-area.libre:empty::before { display: none; content: ""; }
+  #linkCompartir { position: fixed; inset: 0; z-index: 101; background: rgba(20,39,72,.75); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  #linkCompartir[hidden] { display: none; }
+  .caja-link { background: #fff; border-radius: 12px; border-top: 5px solid var(--yel); padding: 22px 26px; max-width: 760px; width: 100%; max-height: 90vh; overflow: auto; }
+  .caja-link h3 { margin: 0 0 8px; color: var(--sae); }
+  .caja-link p { font-size: 14px; line-height: 1.5; color: var(--ink); }
+  .caja-link .nota { font-size: 12.5px; color: var(--gris); margin-bottom: 6px; }
+  .fila-link { display: flex; gap: 8px; }
+  .fila-link input { flex: 1; font: inherit; font-size: 13px; padding: 10px; border: 1px solid var(--linea); border-radius: 6px; color: var(--sae); }
+  .fila-link button, .cerrar-l, #lcLista button { border: 0; border-radius: 6px; background: var(--sae); color: #fff; font: inherit; font-weight: 700; padding: 10px 14px; cursor: pointer; }
+  .cerrar-l { margin-top: 14px; background: #e2e6ef; color: var(--ink); }
+  #lcLista div { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--linea); font-size: 12.5px; }
+  #lcLista div a { flex: 1; color: var(--sae); word-break: break-all; }
+  #lcLista div small { color: var(--gris); white-space: nowrap; }
+  #lcLista button { padding: 6px 10px; font-size: 12px; }
   #progreso { position: fixed; inset: 0; z-index: 100; background: rgba(20,39,72,.92); color: #fff; display: flex; flex-direction: column;
               align-items: center; justify-content: center; gap: 14px; font-size: 17px; font-weight: 700; }
   #progreso[hidden] { display: none; }
