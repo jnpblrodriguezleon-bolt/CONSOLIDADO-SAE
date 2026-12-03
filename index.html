@@ -119,6 +119,14 @@
   .modal h2 { margin: 0; font-size: 1.15rem; color: var(--sae); }
   .ficha { display: grid; grid-template-columns: minmax(170px, 34%) 1fr; font-size: .9rem; }
   .ficha div { padding: 7px 8px; border-bottom: 1px solid var(--borde); word-break: break-word; }
+  .ficha .ed { display: inline-block; min-width: 90px; padding: 2px 6px; margin: -2px -6px; border-radius: 5px;
+               border: 1.5px dashed #9fb3df; background: #f4f7fd; cursor: text; outline: none; }
+  .ficha .ed:hover, .ficha .ed:focus { border-color: var(--sae); background: #e8eefa; }
+  .ficha .ed:empty::before { content: "escribe el área"; color: #9aa3b5; }
+  .ficha .marca-ed { margin-left: 10px; font-size: .75rem; color: #b26b00; font-weight: 700; }
+  .ficha .restaurar { margin-left: 8px; font-size: .75rem; color: var(--sae); cursor: pointer; text-decoration: underline; }
+  td.editado { color: #b26b00; font-weight: 700; }
+  td.editado::after { content: " ✎"; font-size: .75em; }
   .ficha .k { color: var(--suave); font-weight: 600; font-size: .8rem; text-transform: uppercase; }
 </style>
 </head>
@@ -222,6 +230,8 @@ const CONFIG = {
   geovisor: { url: "http://127.0.0.1:8000/", campoFolio: "FOLIO DE MATRÍCULA", campoId: "IDACTIVO" },
   // Portafolio: se genera en el geovisor (carpeta del geovisor, archivo portafolio.html)
   portafolio: { url: "http://127.0.0.1:8000/portafolio.html", maximo: 60 },
+  // Columnas que se pueden corregir en la ficha (los cambios se guardan solo en este navegador)
+  editables: ["AREA CONSTRUIDA", "AREA TERRENO"],
   // Valores que se tratan como vacíos.
   vacios: ["#N/A", "#N/D", "#REF!", "#¡REF!", "#VALUE!", "#¡VALOR!", "#DIV/0!", "#¡DIV/0!", "#NAME?", "#¿NOMBRE?"]
 };
@@ -517,6 +527,45 @@ function ordenar() {
   });
 }
 
+// ---------- Correcciones de área (se guardan solo en este navegador) ----------
+let EDICIONES = {};
+try { EDICIONES = JSON.parse(localStorage.getItem("edicionesConsolidado") || "{}"); } catch (e) {}
+const idxEditables = () => CONFIG.editables.map(indicePorNombre).filter(i => i >= 0);
+function rehacerBusqueda(f) { f.s = norm(cols.map((c, i) => c.tipo === "fecha" ? mostrar(i, f) + " " + f.v[i] : f.v[i]).join(" | ")); }
+function ponerValor(f, i, valor) {
+  f.orig = f.orig || {};
+  if (!(i in f.orig)) f.orig[i] = f.v[i];
+  f.v[i] = valor; f.n[i] = valor === "" ? NaN : aNumero(valor);
+  if (valor === f.orig[i]) delete f.orig[i];
+  rehacerBusqueda(f);
+}
+function aplicarEdicionesGuardadas() {
+  const ids = Object.keys(EDICIONES); if (!ids.length) return;
+  const iId = indicePorNombre("IDACTIVO"); if (iId < 0) return;
+  const porId = new Map(filas.map(f => [f.v[iId], f]));
+  for (const id of ids) {
+    const f = porId.get(id); if (!f) continue;
+    for (const [col, val] of Object.entries(EDICIONES[id])) { const i = indicePorNombre(col); if (i >= 0) ponerValor(f, i, val); }
+  }
+}
+function guardarEdicionArea(f, i, valor) {
+  const id = claveFila(f); if (!id) return;
+  const col = cols[i].nombre;
+  ponerValor(f, i, valor);
+  EDICIONES[id] = EDICIONES[id] || {};
+  if (f.orig && i in f.orig) EDICIONES[id][col] = valor; else delete EDICIONES[id][col];
+  if (!Object.keys(EDICIONES[id]).length) delete EDICIONES[id];
+  try { localStorage.setItem("edicionesConsolidado", JSON.stringify(EDICIONES)); } catch (e) {}
+  const pag = pagina; aplicar(); pagina = pag; pintar();     // actualiza tabla, filtros y totales sin perder la página
+}
+// Acepta "1.234,5", "1234.5", "1234,5" o "1234"
+function leerArea(t) {
+  t = String(t).replace(/m²|m2|\s/gi, "").trim();
+  if (!t) return "";
+  const n = aNumero(t); if (isNaN(n)) return null;
+  return String(n).replace(".", ",");
+}
+
 // ---------- Selección para el portafolio ----------
 const seleccion = new Set();   // filas seleccionadas
 const claveFila = f => { const i = indicePorNombre("IDACTIVO"); return i >= 0 ? f.v[i] : ""; };
@@ -574,7 +623,8 @@ function pintar() {
     return `<td class="col-mapa">${u ? `<a class="ir-mapa" href="${esc(u)}" target="geovisor" title="Ver este predio en el geovisor">🗺 Ver</a>` : ""}</td>`;
   })() : "") + visibles.map(i => {
     const t = mostrar(i, f), num = cols[i].tipo === "moneda" || cols[i].tipo === "numero";
-    return `<td${num ? ' class="num"' : ""} title="${esc(t)}">${t === "" ? '<span class="vacio">—</span>' : esc(t)}</td>`;
+    const ed = f.orig && i in f.orig;
+    return `<td class="${num ? "num" : ""}${ed ? " editado" : ""}" title="${esc(t)}${ed ? " (corregido)" : ""}">${t === "" ? '<span class="vacio">—</span>' : esc(t)}</td>`;
   }).join("") + "</tr>").join("");
 
   const selPag = $("selPagina");
@@ -632,13 +682,30 @@ function abrirFicha(f) {
   pintarFicha(); $("fondoModal").classList.add("abierto");
 }
 function pintarFicha() {
-  const ocultar = $("ocultarVacios").checked;
+  const ocultar = $("ocultarVacios").checked, eds = idxEditables();
   $("ficha").innerHTML = cols.map((c, i) => {
     const t = mostrar(i, filaFicha);
+    if (eds.includes(i)) {
+      const editado = filaFicha.orig && i in filaFicha.orig;
+      return `<div class="k">${esc(c.nombre)}</div><div><span class="ed" contenteditable="true" spellcheck="false" data-i="${i}" title="Haz clic para corregir">${esc(t)}</span>` +
+        (editado ? `<span class="marca-ed">✎ corregido (original: ${esc(filaFicha.orig[i] === "" ? "vacío" : fmtNum.format(aNumero(filaFicha.orig[i])))})</span><span class="restaurar" data-i="${i}">restaurar</span>` : "") + `</div>`;
+    }
     if (ocultar && t === "") return "";
     return `<div class="k">${esc(c.nombre)}</div><div>${t === "" ? '<span class="vacio">—</span>' : esc(t)}</div>`;
   }).join("");
 }
+$("ficha").addEventListener("keydown", e => { if (e.target.classList.contains("ed") && e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
+$("ficha").addEventListener("focusout", e => {
+  const el = e.target; if (!el.classList.contains("ed")) return;
+  const i = Number(el.dataset.i), v = leerArea(el.textContent);
+  if (v === null) { el.textContent = mostrar(i, filaFicha); el.title = "Escribe solo números, por ejemplo 412 o 1.250,5"; return; }
+  if (v !== filaFicha.v[i]) guardarEdicionArea(filaFicha, i, v);
+  pintarFicha();
+});
+$("ficha").addEventListener("click", e => {
+  const r = e.target.closest(".restaurar"); if (!r) return;
+  const i = Number(r.dataset.i); guardarEdicionArea(filaFicha, i, filaFicha.orig[i]); pintarFicha();
+});
 $("ocultarVacios").onchange = pintarFicha;
 $("cerrar").onclick = () => $("fondoModal").classList.remove("abierto");
 $("fondoModal").onclick = e => { if (e.target.id === "fondoModal") $("fondoModal").classList.remove("abierto"); };
@@ -703,6 +770,7 @@ fetch(CONFIG.archivo + "?v=" + Date.now())
   .then(t => {
     preparar(parsearCSV(t));
     visibles = cargarColumnas();
+    aplicarEdicionesGuardadas();
     cargarSeleccion();
     crearFiltros(); pintarSelectorColumnas();
     $("cargando").remove();
