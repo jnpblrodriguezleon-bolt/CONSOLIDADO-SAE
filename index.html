@@ -236,10 +236,10 @@ const CONFIG = {
   // Columnas que se suman en la línea de resultados.
   sumar: ["AVALÚO CATASTRAL", "AVALUO COMERCIAL"],
   // Enlace al geovisor: dirección del geovisor y columnas con las que se busca el predio.
-  // Mientras el geovisor funcione en tu computador (iniciar_visor.bat) la dirección es http://127.0.0.1:8000/
-  geovisor: { url: "http://127.0.0.1:8000/", campoFolio: "FOLIO DE MATRÍCULA", campoId: "IDACTIVO" },
+  // Geovisor publicado en GitHub Pages (repositorio GEOVISOR-SAE). Para usar el de tu computador: http://127.0.0.1:8000/
+  geovisor: { url: "https://jnpblrodriguezleon-bolt.github.io/GEOVISOR-SAE/", campoFolio: "FOLIO DE MATRÍCULA", campoId: "IDACTIVO" },
   // Portafolio: se genera en el geovisor (carpeta del geovisor, archivo portafolio.html)
-  portafolio: { url: "http://127.0.0.1:8000/portafolio.html", maximo: 60 },
+  portafolio: { url: "https://jnpblrodriguezleon-bolt.github.io/GEOVISOR-SAE/portafolio.html", maximo: 60 },
   // Columnas que se pueden corregir en la ficha (los cambios se guardan solo en este navegador)
   editables: ["AREA CONSTRUIDA", "AREA TERRENO"],
   // Valores que se tratan como vacíos.
@@ -704,7 +704,9 @@ const esBogotaFila = f => /bogot/i.test(norm(f.v[indicePorNombre("MUNICIPIO")] |
 async function consultarCatastro(f, chipManual) {
   const caja = $("catastro");
   if (!esBogotaFila(f)) { caja.hidden = true; return; }
+  const ced = (f.v[indicePorNombre("CÉDULA CATASTRAL")] || "").trim().replace(/\s+/g, " ");
   const chip = chipManual || chipDe(f);
+  const porCedula = !chip && ced && !/^AAA/i.test(ced);   // cédula catastral antigua, ej. "44 55 8"
   caja.hidden = false;
   const pedirChip = (msg) => {
     caja.innerHTML = `<h3>Catastro Bogotá</h3><div class="${msg ? "error-c" : "nota-c"}" style="margin:0 0 8px">${msg || "Este predio no tiene CHIP en la base. Escríbelo para consultar las áreas."}</div>
@@ -712,14 +714,14 @@ async function consultarCatastro(f, chipManual) {
       <a class="boton-mapa" href="https://mapas.bogota.gov.co/" target="_blank" rel="noopener">Abrir Mapas Bogotá</a></div>`;
     $("chipBuscar").onclick = () => { const c = $("chipManual").value.trim().toUpperCase(); if (c) consultarCatastro(f, c); };
   };
-  if (!chip) { pedirChip(); return; }
-  caja.innerHTML = `<h3>Catastro Bogotá · CHIP ${esc(chip)}</h3><div class="nota-c" style="margin:0">Consultando áreas en Catastro…</div>`;
+  if (!chip && !porCedula) { pedirChip(); return; }
+  caja.innerHTML = `<h3>Catastro Bogotá · ${chip ? "CHIP " + esc(chip) : "Cédula " + esc(ced)}</h3><div class="nota-c" style="margin:0">Consultando áreas en Catastro…</div>`;
   try {
-    const q = `${CATASTRO_URL}?where=${encodeURIComponent(`PRECHIP='${chip.replace(/'/g, "")}'`)}&outFields=PRECHIP,PREDIRECC,PREATERRE,PREACONST&returnGeometry=false&f=json`;
+    const q = `${CATASTRO_URL}?where=${encodeURIComponent(chip ? `PRECHIP='${chip.replace(/'/g, "")}'` : `PRECEDCATA='${ced.replace(/'/g, "")}'`)}&outFields=PRECHIP,PREDIRECC,PREATERRE,PREACONST&returnGeometry=false&f=json`;
     const r = await fetch(q); const j = await r.json();
     if (filaFicha !== f) return;                       // ya abrieron otra ficha
     const at = j.features && j.features[0] && j.features[0].attributes;
-    if (!at) { pedirChip(`No se encontró el CHIP ${esc(chip)} en Catastro Bogotá.`); return; }
+    if (!at) { pedirChip(chip ? `No se encontró el CHIP ${esc(chip)} en Catastro Bogotá.` : `No se encontró la cédula catastral ${esc(ced)} en Catastro. Escribe el CHIP para consultar.`); return; }
     const iC = indicePorNombre("AREA CONSTRUIDA"), iT = indicePorNombre("AREA TERRENO");
     caja.innerHTML = `<h3>Catastro Bogotá · CHIP ${esc(at.PRECHIP)}</h3>
       <div class="datos-c">
