@@ -127,6 +127,15 @@
   .ficha .restaurar { margin-left: 8px; font-size: .75rem; color: var(--sae); cursor: pointer; text-decoration: underline; }
   td.editado { color: #b26b00; font-weight: 700; }
   td.editado::after { content: " ✎"; font-size: .75em; }
+  .catastro { border: 1px solid #c9d6f2; border-left: 5px solid var(--sae); background: #f3f6fd; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; font-size: .9rem; }
+  .catastro h3 { margin: 0 0 8px; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--sae); }
+  .catastro .datos-c { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 10px; }
+  .catastro .datos-c div small { display: block; color: var(--suave); font-size: .75rem; }
+  .catastro .datos-c div b { font-size: 1.05rem; color: var(--texto); }
+  .catastro .acciones-c { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .catastro input { width: 150px; }
+  .catastro .nota-c { color: var(--suave); font-size: .78rem; margin-top: 8px; }
+  .catastro .error-c { color: #b42318; }
   .ficha .k { color: var(--suave); font-weight: 600; font-size: .8rem; text-transform: uppercase; }
 </style>
 </head>
@@ -203,6 +212,7 @@
         <button id="cerrar">Cerrar ✕</button>
       </div>
     </div>
+    <div class="catastro" id="catastro" hidden></div>
     <div class="ficha" id="ficha"></div>
   </div>
 </div>
@@ -680,6 +690,62 @@ function abrirFicha(f) {
   const u = enlaceGeovisor(f);
   $("fichaMapa").style.display = u ? "" : "none"; if (u) $("fichaMapa").href = u;
   pintarFicha(); $("fondoModal").classList.add("abierto");
+  consultarCatastro(f);
+}
+
+// ---------- Áreas de Catastro Bogotá (mismo dato que muestra Mapas Bogotá) ----------
+// Mapas Bogotá busca por CHIP. En el consolidado, para Bogotá, el CHIP viene en la columna CÉDULA CATASTRAL (AAA…).
+const CATASTRO_URL = "https://services1.arcgis.com/J5ltM0ovtzXUbp7B/ArcGIS/rest/services/lote/FeatureServer/3/query";
+function chipDe(f) {
+  const v = (f.v[indicePorNombre("CÉDULA CATASTRAL")] || "").trim().toUpperCase();
+  return /^AAA[0-9A-Z]{8}$/.test(v) ? v : "";
+}
+const esBogotaFila = f => /bogot/i.test(norm(f.v[indicePorNombre("MUNICIPIO")] || ""));
+async function consultarCatastro(f, chipManual) {
+  const caja = $("catastro");
+  if (!esBogotaFila(f)) { caja.hidden = true; return; }
+  const chip = chipManual || chipDe(f);
+  caja.hidden = false;
+  const pedirChip = (msg) => {
+    caja.innerHTML = `<h3>Catastro Bogotá</h3><div class="${msg ? "error-c" : "nota-c"}" style="margin:0 0 8px">${msg || "Este predio no tiene CHIP en la base. Escríbelo para consultar las áreas."}</div>
+      <div class="acciones-c"><input id="chipManual" placeholder="CHIP (AAA…)" value="${esc(chip)}"><button id="chipBuscar" class="primario">Consultar</button>
+      <a class="boton-mapa" href="https://mapas.bogota.gov.co/" target="_blank" rel="noopener">Abrir Mapas Bogotá</a></div>`;
+    $("chipBuscar").onclick = () => { const c = $("chipManual").value.trim().toUpperCase(); if (c) consultarCatastro(f, c); };
+  };
+  if (!chip) { pedirChip(); return; }
+  caja.innerHTML = `<h3>Catastro Bogotá · CHIP ${esc(chip)}</h3><div class="nota-c" style="margin:0">Consultando áreas en Catastro…</div>`;
+  try {
+    const q = `${CATASTRO_URL}?where=${encodeURIComponent(`PRECHIP='${chip.replace(/'/g, "")}'`)}&outFields=PRECHIP,PREDIRECC,PREATERRE,PREACONST&returnGeometry=false&f=json`;
+    const r = await fetch(q); const j = await r.json();
+    if (filaFicha !== f) return;                       // ya abrieron otra ficha
+    const at = j.features && j.features[0] && j.features[0].attributes;
+    if (!at) { pedirChip(`No se encontró el CHIP ${esc(chip)} en Catastro Bogotá.`); return; }
+    const iC = indicePorNombre("AREA CONSTRUIDA"), iT = indicePorNombre("AREA TERRENO");
+    caja.innerHTML = `<h3>Catastro Bogotá · CHIP ${esc(at.PRECHIP)}</h3>
+      <div class="datos-c">
+        <div><small>Área de terreno (Catastro)</small><b>${fmtNum.format(at.PREATERRE || 0)} m²</b></div>
+        <div><small>Área construida (Catastro)</small><b>${fmtNum.format(at.PREACONST || 0)} m²</b></div>
+        <div><small>En la base</small><b>${esc(mostrar(iT, f) || "—")} · ${esc(mostrar(iC, f) || "—")}</b></div>
+        <div><small>Dirección (Catastro)</small><b>${esc(at.PREDIRECC || "—")}</b></div>
+      </div>
+      <div class="acciones-c">
+        <button id="usarCatastro" class="primario">Usar estas áreas</button>
+        <button id="copiarChip">Copiar CHIP</button>
+        <a class="boton-mapa" href="https://mapas.bogota.gov.co/" target="_blank" rel="noopener">Abrir Mapas Bogotá</a>
+      </div>
+      <div class="nota-c">Dato en línea de la Unidad Administrativa Especial de Catastro Distrital (UAECD). “Usar estas áreas” las guarda como corrección en este navegador.</div>`;
+    $("usarCatastro").onclick = () => {
+      const val = n => String(Math.round((n || 0) * 100) / 100).replace(".", ",");
+      if (iT >= 0) guardarEdicionArea(f, iT, val(at.PREATERRE));
+      if (iC >= 0) guardarEdicionArea(f, iC, val(at.PREACONST));
+      pintarFicha(); $("usarCatastro").textContent = "✓ Áreas aplicadas";
+    };
+    $("copiarChip").onclick = async () => {
+      try { await navigator.clipboard.writeText(at.PRECHIP); $("copiarChip").textContent = "✓ CHIP copiado"; } catch (e) {}
+    };
+  } catch (e) {
+    if (filaFicha === f) pedirChip("No se pudo consultar Catastro Bogotá (revisa la conexión a internet).");
+  }
 }
 function pintarFicha() {
   const ocultar = $("ocultarVacios").checked, eds = idxEditables();
